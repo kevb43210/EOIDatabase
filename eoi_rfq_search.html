@@ -1,0 +1,159 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EOI/RFI Database Search</title>
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background-color: #f8f9fa;
+    margin: 0;
+    padding: 0;
+}
+header {
+    background-color: #003366;
+    color: white;
+    padding: 20px;
+    text-align: center;
+}
+header h1 {
+    margin: 0;
+    font-size: 2em;
+}
+.container {
+    max-width: 1000px;
+    margin: auto;
+    padding: 20px;
+}
+.search-bar {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+.search-bar input, .search-bar select {
+    padding: 10px;
+    font-size: 1em;
+    flex: 1;
+}
+.result {
+    background-color: white;
+    border-radius: 8px;
+    padding: 15px;
+    margin-bottom: 15px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+}
+.result h3 {
+    margin: 0 0 5px;
+}
+.tags span {
+    display: inline-block;
+    background-color: #e9ecef;
+    padding: 3px 8px;
+    border-radius: 4px;
+    margin-right: 5px;
+    font-size: 0.85em;
+}
+.meta {
+    font-size: 0.85em;
+    color: gray;
+}
+a {
+    color: #0066cc;
+}
+</style>
+</head>
+<body>
+
+<header>
+    <h1>EOI/RFI Database</h1>
+    <p>Search your question, keyword, or category below</p>
+</header>
+
+<div class="container">
+    <div class="search-bar">
+        <input type="text" id="searchInput" placeholder="Search keywords or questions...">
+        <select id="categoryFilter">
+            <option value="">All Categories</option>
+        </select>
+    </div>
+    <div id="results"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/fuse.js@6.6.2"></script>
+<script>
+let data = [];
+let fuse;
+let categories = new Set();
+
+// Load JSON data
+fetch('eoi_rfq_database.json')
+    .then(response => response.json())
+    .then(json => {
+        data = json;
+        data.forEach(item => {
+            if (item['Category']) categories.add(item['Category']);
+        });
+
+        // Populate category filter
+        const categorySelect = document.getElementById('categoryFilter');
+        Array.from(categories).sort().forEach(cat => {
+            let opt = document.createElement('option');
+            opt.value = cat;
+            opt.textContent = cat;
+            categorySelect.appendChild(opt);
+        });
+
+        fuse = new Fuse(data, {
+            keys: ['Question/Topic', 'Response', 'Category', 'Tags'],
+            threshold: 0.4
+        });
+
+        renderResults(data);
+    });
+
+function renderResults(results) {
+    const resultsDiv = document.getElementById('results');
+    resultsDiv.innerHTML = '';
+    if (results.length === 0) {
+        resultsDiv.innerHTML = '<p>No results found.</p>';
+        return;
+    }
+    results.forEach(item => {
+        let tagsHTML = '';
+        if (item['Tags']) {
+            tagsHTML = item['Tags'].split(',').map(tag => `<span>${tag.trim()}</span>`).join(' ');
+        }
+        let sourceHTML = item['Source Document URL'] ? `<p><a href="${item['Source Document URL']}" target="_blank">Source Document</a></p>` : '';
+        resultsDiv.innerHTML += `
+            <div class="result">
+                <h3>${item['Question/Topic']}</h3>
+                <p>${item['Response']}</p>
+                <p><strong>Category:</strong> ${item['Category']}</p>
+                <div class="tags">${tagsHTML}</div>
+                ${sourceHTML}
+                <p class="meta">Created: ${item['Date Created']} | Last Modified: ${item['Last Modified']}</p>
+            </div>
+        `;
+    });
+}
+
+document.getElementById('searchInput').addEventListener('input', searchData);
+document.getElementById('categoryFilter').addEventListener('change', searchData);
+
+function searchData() {
+    const query = document.getElementById('searchInput').value.trim();
+    const category = document.getElementById('categoryFilter').value;
+    let results = query ? fuse.search(query).map(r => r.item) : data;
+
+    if (category) {
+        results = results.filter(item => item['Category'] === category);
+    }
+
+    renderResults(results);
+}
+</script>
+
+</body>
+</html>
